@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>ShadowBrowser Servo M2 fixture</title>
+<style>
+  body { font-family: sans-serif; margin: 16px; }
+  #anim { width: 100%; height: 40vh; background: #888; position: relative; overflow: hidden; }
+  #box { width: 120px; height: 120px; background: #c33; position: absolute; top: 40px; left: 0; }
+  .spacer { height: 300vh; background: linear-gradient(#ddd, #999); }
+  input, textarea, [contenteditable] { display: block; width: 90%; margin: 8px 0; font-size: 20px; }
+</style>
+</head>
+<body>
+<h1>M2 fixture — không phụ thuộc mạng</h1>
+<p>rAF counter: <span id="fps">0</span> fps, frames: <span id="frames">0</span></p>
+<div id="anim"><div id="box"></div></div>
+<canvas id="c2d" width="640" height="200"></canvas>
+<canvas id="gl" width="320" height="200"></canvas>
+<label>Input (Telex): <input id="in" value=""></label>
+<label>Textarea (Telex): <textarea id="ta" rows="3"></textarea></label>
+<div id="ce" contenteditable="true">contenteditable — gõ tiếng Việt ở đây</div>
+<p>Cookie/localStorage: <span id="store">?</span></p>
+<div class="spacer"></div>
+<script>
+  // rAF animation: transform + opacity, full-viewport-ish.
+  const box = document.getElementById('box');
+  let frames = 0, last = performance.now(), fpsShown = 0;
+  function tick(now) {
+    frames++;
+    const t = now / 1000;
+    box.style.transform = 'translateX(' + (Math.sin(t * 2) * 300 + 320) + 'px) rotate(' + (t * 90 % 360) + 'deg)';
+    box.style.opacity = 0.5 + 0.5 * Math.sin(t * 3);
+    if (now - last >= 1000) {
+      fpsShown = frames;
+      document.getElementById('fps').textContent = fpsShown;
+      document.getElementById('frames').textContent = frames;
+      frames = 0; last = now;
+      // Machine-readable line for the harness log.
+      console.log('M2_FIXTURE fps=' + fpsShown);
+    }
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+
+  // Canvas 2D.
+  const ctx = document.getElementById('c2d').getContext('2d');
+  ctx.fillStyle = '#36c'; ctx.fillRect(10, 10, 200, 100);
+  ctx.fillStyle = '#fff'; ctx.font = '24px sans-serif';
+  ctx.fillText('canvas 2d — tiếng Việt', 20, 70);
+
+  // WebGL1 smoke test (default feature group in Servo >= 0.7).
+  const gl = document.getElementById('gl').getContext('webgl');
+  if (gl) { gl.clearColor(0.1, 0.6, 0.2, 1); gl.clear(gl.COLOR_BUFFER_BIT); }
+  console.log('M2_FIXTURE webgl1=' + (gl ? 'ok' : 'missing'));
+
+  // Cookie + localStorage persistence probe. Set on first load,
+  // read back after a clean restart; harness checks the value.
+  if (!localStorage.getItem('m2probe')) {
+    localStorage.setItem('m2probe', 'set-' + Date.now());
+    document.cookie = 'm2probe=1; max-age=86400; path=/';
+  }
+  document.getElementById('store').textContent =
+    'localStorage=' + localStorage.getItem('m2probe') +
+    ' cookie=' + document.cookie;
+  console.log('M2_FIXTURE store=' + document.getElementById('store').textContent);
+</script>
+</body>
+</html>

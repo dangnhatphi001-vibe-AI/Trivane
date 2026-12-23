@@ -1,0 +1,17 @@
+# Standalone research prototype — NOT a workspace member of ShadowBrowser.
+# The empty [workspace] table detaches it from the parent workspace so
+# `cargo build` here never touches the main crates.
+[workspace]
+
+[package]
+name = "tab-drag-overlay-prototype"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "GTK3 tab drag via GtkOverlay drag layer + placeholder + margin-FLIP siblings (research spike, not shipped code)"
+
+[dependencies]
+# Same versions as the main workspace (Cargo.toml at repo root).
+gtk = "0.18.2"
+glib = "0.18"
+cairo = { package = "cairo-rs", version = "0.18" }

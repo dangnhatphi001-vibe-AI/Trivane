@@ -1,0 +1,309 @@
+/* ============================================================================
+ * ShadowBrowser — ĐỀ XUẤT theme sáng (light) kiểu Chrome, dạng OVERRIDE sheet.
+ * Xem docs/THEME-DESIGN.md. File này CHƯA được nạp bởi code nào.
+ *
+ * Cách dùng dự kiến (phase 1, an toàn nhất):
+ *   - Dark hiện tại giữ nguyên 100%: style.rs `CSS` (priority APPLICATION),
+ *     palette `PALETTE_CSS` (+10), settings `LOCAL_CSS` (+1) không sửa một byte.
+ *   - Khi theme = Light: nạp thêm sheet này ở priority APPLICATION + 20
+ *     (cao hơn palette +10) bằng một CssProvider riêng giữ trong App;
+ *     khi quay về Dark: remove_provider_for_screen. Không cần class trên
+ *     window (popover/menu/dialog là toplevel riêng, class không lan tới).
+ *   - Sheet này chỉ ghi đè thuộc tính MÀU (background/color/border/shadow/
+ *     caret). Layout, radius, padding, transition giữ nguyên của dark.
+ *
+ * Bảng màu sáng bám Chrome light hiện tại:
+ *   frame/tab-strip #dee1e6 · toolbar/tab-active #ffffff · omnibox #f0f4f9
+ *   text #1f1f1f · text-2 #444746 · text-3/placeholder #5f6368
+ *   accent #0b57d0 · hover rgba(0,0,0,.06) · active rgba(0,0,0,.10)
+ *   hairline rgba(0,0,0,.08–.12) · shadow rgba(60,64,67,.30)
+ * ========================================================================== */
+
+/* ---------- Khung cửa sổ + tab strip ---------- */
+window { background-color: #ffffff; color: #1f1f1f; }
+headerbar { background-color: #dee1e6; }
+headerbar .title { color: #1f1f1f; }
+headerbar button.titlebutton { color: #444746; }
+headerbar button.titlebutton:hover { background-color: rgba(0,0,0,0.08); color: #1f1f1f; }
+headerbar button.titlebutton:active { background-color: rgba(0,0,0,0.14); }
+headerbar button.titlebutton.close:hover { background-color: #b3261e; color: #ffffff; }
+headerbar button.titlebutton.close:active { background-color: #8c1d18; }
+.brand-btn { color: #0b57d0; }
+
+.tab.active {
+  background-color: #ffffff;
+  box-shadow: inset 0 0 0 1px rgba(0,0,0,0.04),
+              0 1px 3px rgba(60,64,67,0.30);
+}
+.tab-main { color: #444746; }
+.tab-main:hover { background-color: rgba(0,0,0,0.06); color: #1f1f1f; }
+.tab-main:active { background-color: rgba(0,0,0,0.10); }
+.tab.active .tab-main:hover { background-color: transparent; }
+.tab-main.active { color: #1f1f1f; }
+.tab-close { color: #5f6368; }
+.tab-close:hover { color: #1f1f1f; background-color: rgba(0,0,0,0.10); }
+.tab-close:active { background-color: rgba(0,0,0,0.16); }
+/* Badge engine: nền pastel + chữ đậm cùng họ màu (contrast >= 5.2:1). */
+.tab-badge { background-color: #e8f0fe; color: #0b57d0; }
+.tab-badge.servo { background-color: #e6f4ea; color: #137333; }
+.tab-badge.webkit { background-color: #e1f5fe; color: #00639b; }
+.tab-badge.cef { background-color: #f3e8fd; color: #681da8; }
+.tab-badge.internal { background-color: #e8eaed; color: #444746; }
+.tab-badge.asleep { background-color: #fef7e0; color: #7a4a00; }
+.tab-badge.error { background-color: #fce8e6; color: #b3261e; }
+.tab-add { color: #444746; }
+.tab-add:hover { color: #1f1f1f; background-color: rgba(0,0,0,0.08); }
+.tab-add:active { background-color: rgba(0,0,0,0.14); }
+
+/* ---------- Sidebar vertical tabs (agent V — class đã có trong chrome.rs,
+   CSS dark của chúng nằm trong phần V đang sửa style.rs; override ở đây
+   viết theo tên class, V đổi màu dark thì rà lại 3 dòng này) ---------- */
+.sidebar-section { color: #5f6368; }
+.sidebar-group { color: #444746; }
+.sidebar-row { color: #444746; }
+.sidebar-row:hover { background-color: rgba(0,0,0,0.06); color: #1f1f1f; }
+.sidebar-row.active { background-color: #ffffff; color: #1f1f1f;
+  box-shadow: 0 1px 3px rgba(60,64,67,0.30); }
+
+/* ---------- Toolbar + omnibox ---------- */
+.toolbar { background-color: #ffffff; border-bottom: 1px solid rgba(0,0,0,0.08); }
+.tool-btn { color: #444746; }
+.tool-btn:hover { background-color: rgba(0,0,0,0.06); color: #1f1f1f; }
+.tool-btn:active { background-color: rgba(0,0,0,0.10); }
+.tool-btn:disabled { color: #bdc1c6; }
+.tool-btn.danger { color: #b3261e; }
+.tool-btn.starred { color: #e37400; }
+.addr-entry {
+  background-color: #f0f4f9;
+  color: #1f1f1f;
+  caret-color: #0b57d0;
+}
+.addr-entry:hover { background-color: #e9eef6; }
+.addr-entry:focus {
+  background-color: #ffffff;
+  border-color: rgba(11,87,208,0.55);
+  box-shadow: 0 1px 6px rgba(60,64,67,0.30), 0 0 0 2px rgba(11,87,208,0.18);
+}
+.addr-entry image { color: #5f6368; }
+.addr-entry placeholder { color: #5f6368; }
+.combo, .combo button { color: #444746; }
+.combo button:hover { background-color: rgba(0,0,0,0.06); color: #1f1f1f; }
+.combo button:active { background-color: rgba(0,0,0,0.10); }
+.combo arrow { color: #5f6368; }
+
+/* ---------- Popover / menu / tooltip / toast / status ---------- */
+popover {
+  background-color: #ffffff;
+  border: 1px solid rgba(0,0,0,0.10);
+  box-shadow: 0 10px 28px rgba(60,64,67,0.35);
+}
+.menu-item { color: #1f1f1f; }
+.menu-item:hover { background-color: rgba(0,0,0,0.06); color: #1f1f1f; }
+.menu-item:active { background-color: rgba(0,0,0,0.10); }
+popover modelbutton { color: #1f1f1f; }
+popover separator, menu separator { background-color: rgba(0,0,0,0.10); }
+menu {
+  background-color: #ffffff;
+  border: 1px solid rgba(0,0,0,0.10);
+  color: #1f1f1f;
+  box-shadow: 0 10px 28px rgba(60,64,67,0.35);
+}
+menuitem:hover { background-color: rgba(0,0,0,0.06); color: #1f1f1f; }
+menuitem:disabled { color: #bdc1c6; }
+tooltip {
+  background-color: #303134;
+  border: 1px solid rgba(0,0,0,0.20);
+  color: #e8eaed;
+  box-shadow: 0 4px 14px rgba(60,64,67,0.40);
+}
+.loading-bar progress { background-color: #0b57d0; }
+.statusbar { background-color: #dee1e6; border-top: 1px solid rgba(0,0,0,0.06); }
+.status-label { color: #444746; }
+.status-right { color: #5f6368; }
+.toast {
+  background-color: #303134;
+  border: 1px solid rgba(0,0,0,0.20);
+  color: #e8eaed;
+  box-shadow: 0 10px 28px rgba(60,64,67,0.40);
+}
+.viewport-placeholder { color: #5f6368; }
+
+/* ---------- Home / new-tab ---------- */
+.home-scroll, .home-scroll viewport, .home { background-color: #ffffff; }
+.hero-kicker { color: #0b57d0; }
+.hero-title { color: #1f1f1f; }
+.hero-sub { color: #444746; }
+.section-title { color: #1f1f1f; }
+.card {
+  background-color: #ffffff;
+  border: 1px solid rgba(0,0,0,0.10);
+  box-shadow: 0 1px 3px rgba(60,64,67,0.25);
+}
+.card-ok { border-color: rgba(19,115,51,0.35); }
+.card-missing { border-color: rgba(179,38,30,0.40); }
+.card-title { color: #1f1f1f; }
+.card-desc { color: #5f6368; }
+.pill.ok { background-color: #e6f4ea; color: #137333; }
+.pill.missing { background-color: #fce8e6; color: #b3261e; }
+.pill.weight { background-color: #e8f0fe; color: #0b57d0; }
+.pill.soft { background-color: #e8eaed; color: #444746; }
+.link-btn {
+  background-color: #ffffff;
+  border: 1px solid rgba(0,0,0,0.10);
+  color: #1f1f1f;
+  box-shadow: 0 1px 3px rgba(60,64,67,0.25);
+}
+.link-btn:hover {
+  background-color: #f8f9fa;
+  border-color: rgba(11,87,208,0.40);
+  box-shadow: 0 6px 16px rgba(60,64,67,0.30);
+}
+.link-btn:active { background-color: #f0f4f9; }
+.link-title { color: #1f1f1f; }
+.link-sub { color: #5f6368; }
+.shortcut-tile { color: #1f1f1f; }
+.shortcut-tile:hover { background-color: rgba(0,0,0,0.05); }
+.shortcut-tile:active { background-color: rgba(0,0,0,0.09); }
+.shortcut-tile:focus {
+  background-color: rgba(0,0,0,0.05);
+  box-shadow: 0 0 0 2px rgba(11,87,208,0.35);
+}
+.shortcut-icon {
+  background-color: #f0f4f9;
+  color: #0b57d0;
+  box-shadow: inset 0 0 0 1px rgba(0,0,0,0.05);
+}
+.shortcut-name { color: #1f1f1f; }
+.shortcut-sub { color: #5f6368; }
+.link-row:hover { background-color: rgba(0,0,0,0.05); }
+.link-row:active { background-color: rgba(0,0,0,0.09); }
+.row-icon { background-color: #f0f4f9; color: #0b57d0; }
+.row-title { color: #1f1f1f; }
+.row-sub { color: #5f6368; }
+.muted { color: #5f6368; }
+.action-row { border-top: 1px solid rgba(0,0,0,0.10); }
+.home-search {
+  background-color: #ffffff;
+  border: 1px solid rgba(0,0,0,0.10);
+  color: #1f1f1f;
+  caret-color: #0b57d0;
+  box-shadow: 0 2px 8px rgba(60,64,67,0.25);
+}
+.home-search:hover { background-color: #ffffff; box-shadow: 0 4px 14px rgba(60,64,67,0.32); }
+.home-search:focus {
+  background-color: #ffffff;
+  border-color: rgba(11,87,208,0.55);
+  box-shadow: 0 0 0 2px rgba(11,87,208,0.18), 0 6px 18px rgba(60,64,67,0.32);
+}
+.home-search image { color: #5f6368; }
+.home-search placeholder { color: #5f6368; }
+
+/* ---------- Error page / dialog / form ---------- */
+.error-title { color: #b3261e; }
+.error-big { color: #e37400; }
+.error-detail { color: #444746; }
+.error-code {
+  background-color: #fce8e6;
+  border: 1px solid rgba(179,38,30,0.30);
+  color: #b3261e;
+}
+.btn-primary { background-color: #0b57d0; color: #ffffff; }
+.btn-primary:hover { background-color: #0842a0; box-shadow: 0 4px 12px rgba(11,87,208,0.35); }
+.btn-primary:active { background-color: #062e6f; }
+.btn-primary:disabled { background-color: #e8eaed; color: #9aa0a6; }
+.btn-ghost { border: 1px solid rgba(0,0,0,0.18); color: #0b57d0; }
+.btn-ghost:hover { background-color: rgba(11,87,208,0.06); }
+.btn-ghost:active { background-color: rgba(11,87,208,0.12); }
+.btn-ghost:disabled { color: #bdc1c6; border-color: rgba(0,0,0,0.10); }
+.btn-danger { color: #b3261e; border-color: rgba(179,38,30,0.45); }
+.dialog-title { color: #1f1f1f; }
+.dialog-sub { color: #444746; }
+.field-label { color: #444746; }
+.entry {
+  background-color: #ffffff;
+  border: 1px solid rgba(0,0,0,0.18);
+  color: #1f1f1f;
+  caret-color: #0b57d0;
+}
+.entry:focus { border-color: rgba(11,87,208,0.55); box-shadow: 0 0 0 2px rgba(11,87,208,0.18); }
+.entry placeholder { color: #5f6368; }
+.list-frame { background-color: #f8f9fa; border: 1px solid rgba(0,0,0,0.10); }
+.warn-text { color: #7a4a00; }
+.ok-text { color: #137333; }
+.danger-text { color: #b3261e; }
+.check { color: #1f1f1f; }
+.check check { background-color: #ffffff; border: 1px solid rgba(0,0,0,0.35); color: #ffffff; }
+.check check:checked { background-color: #0b57d0; border-color: #0b57d0; }
+
+/* ---------- Focus / selection / scrollbar ---------- */
+button:focus { box-shadow: 0 0 0 2px rgba(11,87,208,0.35); }
+selection { background-color: rgba(11,87,208,0.25); color: #1f1f1f; }
+scrollbar slider { background-color: rgba(0,0,0,0.22); }
+scrollbar slider:hover { background-color: rgba(0,0,0,0.38); }
+scrollbar slider:active { background-color: rgba(0,0,0,0.52); }
+
+/* ---------- Command palette (palette_ui.rs PALETTE_CSS, priority +10) ---------- */
+.palette-backdrop { background-color: rgba(32,33,36,0.40); }
+.palette-card {
+  background-color: #ffffff;
+  border: 1px solid rgba(0,0,0,0.12);
+  box-shadow: 0 18px 48px rgba(60,64,67,0.40);
+}
+.palette-search-icon { color: #0b57d0; }
+.palette-entry { color: #1f1f1f; caret-color: #0b57d0; }
+.palette-entry placeholder { color: #5f6368; }
+.palette-kbd { color: #5f6368; border: 1px solid rgba(0,0,0,0.20); }
+.palette-sep { background-color: rgba(0,0,0,0.10); }
+.palette-list row:hover { background-color: rgba(0,0,0,0.05); }
+.palette-list row:selected { background-color: rgba(11,87,208,0.12); }
+.palette-list row:selected .palette-title { color: #1f1f1f; }
+.palette-icon { color: #0b57d0; background-color: #e8f0fe; }
+.palette-icon.command { color: #7a4a00; background-color: #fef7e0; }
+.palette-icon.bookmark { color: #e37400; }
+.palette-icon.search, .palette-icon.url { color: #137333; background-color: #e6f4ea; }
+.palette-title { color: #1f1f1f; }
+.palette-sub { color: #5f6368; }
+.palette-ram { color: #444746; }
+.palette-state { color: #137333; background-color: #e6f4ea; }
+.palette-row-btn { color: #5f6368; }
+.palette-row-btn:hover { color: #1f1f1f; background-color: rgba(0,0,0,0.10); }
+.palette-row-btn:active { background-color: rgba(0,0,0,0.16); }
+.palette-footer { color: #5f6368; }
+.palette-empty { color: #5f6368; }
+
+/* ---------- Settings dialog (dialogs/settings.rs LOCAL_CSS, priority +1) ---------- */
+.sbset-dialog { background-color: #ffffff; color: #1f1f1f; }
+.sbset-nav { color: #444746; }
+.sbset-nav:hover { background-color: rgba(0,0,0,0.06); color: #1f1f1f; }
+.sbset-nav:active { background-color: rgba(0,0,0,0.10); }
+.sbset-nav.sbset-active { background-color: rgba(11,87,208,0.12); color: #0b57d0; }
+.sbset-nav:disabled { color: #bdc1c6; }
+.sbset-sep { background-color: rgba(0,0,0,0.08); }
+.sbset-unit { color: #5f6368; }
+.sbset-combo button { background-color: #f0f4f9; border: 1px solid rgba(0,0,0,0.12); }
+.sbset-combo button:hover { background-color: #e9eef6; }
+.sbset-spin {
+  background-color: #ffffff;
+  border: 1px solid rgba(0,0,0,0.18);
+  color: #1f1f1f;
+  caret-color: #0b57d0;
+}
+.sbset-spin:focus { border-color: rgba(11,87,208,0.55); box-shadow: 0 0 0 2px rgba(11,87,208,0.18); }
+.sbset-spin button { color: #444746; }
+.sbset-spin button:hover { background-color: rgba(0,0,0,0.06); color: #1f1f1f; }
+.sbset-spin button:active { background-color: rgba(0,0,0,0.10); }
+.sbset-switch { background-color: #e8eaed; border: 1px solid rgba(0,0,0,0.15); }
+.sbset-switch slider { background-color: #ffffff; box-shadow: 0 1px 3px rgba(60,64,67,0.40); }
+.sbset-switch:checked { background-color: #0b57d0; border-color: #0b57d0; }
+.sbset-switch:checked slider { background-color: #ffffff; }
+.sbset-ext, .sbset-ext text { background-color: #f8f9fa; color: #1f1f1f; caret-color: #0b57d0; }
+
+/* ============================================================================
+ * NO-MOTION override — nạp ở priority APPLICATION + 30 khi
+ * GtkSettings gtk-enable-animations = FALSE (xem THEME-DESIGN.md §4).
+ * GTK3 không có @media (prefers-reduced-motion); đây là đường đúng.
+ * Chỉ tắt transition paint; :active vốn đã 0ms nên cảm giác bấm không đổi.
+ * ========================================================================== */
+/*
+* { transition-duration: 0ms; transition-delay: 0ms; }
+*/

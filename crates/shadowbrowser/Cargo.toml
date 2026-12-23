@@ -1,0 +1,28 @@
+[package]
+name = "shadowbrowser"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Trivane: hybrid multi-engine browser shell"
+
+[lib]
+name = "shadowbrowser"
+path = "src/lib.rs"
+
+[[bin]]
+name = "shadowbrowser"
+path = "src/main.rs"
+
+[dependencies]
+shadow-core = { path = "../shadow-core" }
+serde.workspace = true
+serde_json.workspace = true
+libc.workspace = true
+png.workspace = true
+base64.workspace = true
+gtk.workspace = true
+cairo.workspace = true
+webkit2gtk.workspace = true
+javascriptcore.workspace = true
+glib.workspace = true
+gio.workspace = true

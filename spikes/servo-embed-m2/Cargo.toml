@@ -1,0 +1,19 @@
+[package]
+name = "servo-embed-m2-spike"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Lightweight, dependency-free logic prototype for ShadowBrowser Servo embed M2 gate. Does NOT link Servo."
+publish = false
+
+# Deliberately outside the main workspace: adding this crate to
+# ~/workspace/projects/ShadowBrowser/Cargo.toml would make every
+# `cargo test --workspace` pay for it. It has zero dependencies so it
+# builds in seconds and never downloads the servo crate.
+# The real embed spike (servo = "=0.9.0") is described in README.md
+# section 8 and must be a separate, explicitly-approved heavy build.
+
+[workspace]
+
+[profile.release]
+opt-level = 2
