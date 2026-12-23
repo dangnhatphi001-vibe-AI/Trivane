@@ -1034,16 +1034,12 @@ impl App {
                     if let (Some(uid), Some(cef)) = (cef_uid, &self.cef) {
                         // CEF deltas/ticks are positive scrolling up;
                         // DOM/normalised deltas are positive down.
-                        let ticks_x = if kind == ScrollKind::Discrete {
-                            -notch_x
-                        } else {
-                            -dx / shadow_core::scroll::WHEEL_NOTCH_PX
-                        };
-                        let ticks_y = if kind == ScrollKind::Discrete {
-                            -notch_y
-                        } else {
-                            -dy / shadow_core::scroll::WHEEL_NOTCH_PX
-                        };
+                        // Ticks derive from the scaled pixel delta so
+                        // a non-100% speed setting stays consistent
+                        // (discrete notch at 150% = 180px = 1.5 ticks).
+                        let ticks_x = -dx / shadow_core::scroll::WHEEL_NOTCH_PX;
+                        let ticks_y = -dy / shadow_core::scroll::WHEEL_NOTCH_PX;
+                        let _ = (notch_x, notch_y);
                         let _ = cef.wheel(
                             uid,
                             x,
