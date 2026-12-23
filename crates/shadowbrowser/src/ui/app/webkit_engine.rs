@@ -35,6 +35,7 @@ use shadow_core::library::{
     filename_from_url, sanitize_filename, unique_filename, DownloadItem, DownloadState,
     FALLBACK_FILENAME,
 };
+use shadow_core::scroll::{webkit_supplement, ScrollKind};
 use shadow_core::shortcuts::{FocusContext, Modifiers, Shortcut, ShortcutAction, ShortcutRegistry};
 use shadow_core::storage::{unix_now, Storage};
 use shadow_core::tab::TabId;
@@ -710,9 +711,7 @@ fn on_webkit_download_started(weak: Weak<RefCell<App>>, context: &WebContext, do
                             .filter_map(|cookie| {
                                 let mut cookie = cookie.clone();
                                 match (cookie.name(), cookie.value()) {
-                                    (Some(name), Some(value)) => {
-                                        Some(format!("{name}={value}"))
-                                    }
+                                    (Some(name), Some(value)) => Some(format!("{name}={value}")),
                                     _ => None,
                                 }
                             })
@@ -1039,6 +1038,84 @@ impl App {
         let zoom = stored_zoom_level(tab_id);
         if (zoom - 1.0).abs() > f64::EPSILON {
             view.set_zoom_level(zoom);
+        }
+
+        // ---- scroll distance parity ----
+        // WebKitGTK's native notch step (~81px) is shorter than
+        // Chrome's 120px and has no settings API. Let native
+        // handling run (kinetic/smooth/nested scrollers intact),
+        // then inject a supplementary smooth delta for the
+        // shortfall at the user's scroll-speed setting. Ctrl+wheel
+        // (page zoom) is left alone. Guard stops the synthetic
+        // event re-entering this handler.
+        {
+            let weak = self.me.clone();
+            view.connect_scroll_event(move |view, event| {
+                use std::cell::Cell;
+                thread_local! {
+                    static SUPPLEMENTING: Cell<bool> = const { Cell::new(false) };
+                }
+                if SUPPLEMENTING.with(|g| g.get()) {
+                    return glib::Propagation::Proceed;
+                }
+                if event.state().contains(gdk::ModifierType::CONTROL_MASK) {
+                    return glib::Propagation::Proceed;
+                }
+                let percent =
+                    with_app(&weak, |app| app.settings.scroll_speed_percent).unwrap_or(100);
+                let touchpad = event
+                    .device()
+                    .is_some_and(|d| d.source() == gdk::InputSource::Touchpad);
+                let (kind, notch_x, notch_y, dx, dy) = match event.direction() {
+                    gdk::ScrollDirection::Up => (ScrollKind::Discrete, 0.0, -1.0, 0.0, 0.0),
+                    gdk::ScrollDirection::Down => (ScrollKind::Discrete, 0.0, 1.0, 0.0, 0.0),
+                    gdk::ScrollDirection::Left => (ScrollKind::Discrete, -1.0, 0.0, 0.0, 0.0),
+                    gdk::ScrollDirection::Right => (ScrollKind::Discrete, 1.0, 0.0, 0.0, 0.0),
+                    _ if event.is_stop() => return glib::Propagation::Proceed,
+                    _ => {
+                        let (dx, dy) = event.delta();
+                        (
+                            if touchpad {
+                                ScrollKind::SmoothTouchpad
+                            } else {
+                                ScrollKind::SmoothMouse
+                            },
+                            0.0,
+                            0.0,
+                            dx,
+                            dy,
+                        )
+                    }
+                };
+                let (extra_x, extra_y) = webkit_supplement(kind, notch_x, notch_y, dx, dy, percent, view.allocated_height() as f64);
+                if extra_x == 0.0 && extra_y == 0.0 {
+                    return glib::Propagation::Proceed;
+                }
+                // Clone the event, retarget it as a smooth delta
+                // carrying only the shortfall, and dispatch it to
+                // the same view after native handling of the
+                // original (idle, so ordering stays sane).
+                let mut synthetic: gdk::Event = (**event).clone();
+                unsafe {
+                    use glib::translate::ToGlibPtrMut;
+                    let raw =
+                        <gdk::Event as ToGlibPtrMut<*mut gdk::ffi::GdkEvent>>::to_glib_none_mut(
+                            &mut synthetic,
+                        )
+                        .0 as *mut gdk::ffi::GdkEventScroll;
+                    (*raw).direction = gdk::ffi::GDK_SCROLL_SMOOTH;
+                    (*raw).delta_x = extra_x;
+                    (*raw).delta_y = extra_y;
+                    (*raw).is_stop = 0;
+                }
+                let view = view.clone();
+                glib::idle_add_local_once(move || {
+                    SUPPLEMENTING.with(|g| g.set(true));
+                    view.event(&mut synthetic);
+                    SUPPLEMENTING.with(|g| g.set(false));
+                });
+                glib::Propagation::Proceed
+            });
         }
 
         // ---- browser shortcuts inside the page ----

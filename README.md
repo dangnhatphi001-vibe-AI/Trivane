@@ -8,7 +8,7 @@ vẫn chạy được — thay vì bắt mọi tab gánh một nhân Chromium n�
 
 > Đổi tên hiển thị từ ShadowBrowser (tên cũ) sang **Trivane** ngày 23/12/2026. Tên gói/binary/profile nội bộ vẫn là `shadowbrowser` để giữ nguyên dữ liệu và đăng nhập cũ.
 
-> **Trạng thái: alpha (0.4.19), đang phát triển tích cực.**
+> **Trạng thái: alpha (0.4.20), đang phát triển tích cực.**
 > Chưa có bản tải về chính thức. Dùng hằng
 > ngày được ở mức thử nghiệm, nhưng hãy kỳ vọng lỗi và thay đổi phá vỡ
 > tương thích giữa các bản.
@@ -37,6 +37,15 @@ Nguyên tắc vận hành:
 Nhân thứ tư (Gecko) **chưa có** — nhúng Gecko khó, để giai đoạn sau.
 
 ## Tính năng
+
+- **Ẩn danh thật (Ctrl+Shift+N)**: cửa sổ riêng với hồ sơ tạm trên
+  tmpfs — lịch sử, cookie, cache và phiên của cả ba nhân
+  Servo/WebKit/Chromium đều nằm trong hồ sơ tạm và bị xoá sạch khi
+  đóng cửa sổ; không ghi lịch sử/phiên, extension tắt như Chrome.
+  File chủ động tải xuống vẫn nằm trong thư mục Downloads.
+- **Cuộn chuột ngang Chrome**: 120px mỗi nấc bánh xe ở mức 100%
+  (trước đây 90px/70px), Chromium cuộn có đà animate, chỉnh được
+  50–300% trong Cài đặt → Hiệu suất → Tốc độ cuộn chuột.
 
 - **Giao diện kiểu Chrome**: tab pill, omnibox pill có gợi ý lịch sử /
   dấu trang / tìm kiếm, trang chủ (NTP) với ô tìm kiếm và lối tắt.

@@ -1319,7 +1319,28 @@ pub fn show_settings(weak: &Weak<RefCell<App>>, parent: &gtk::Window, settings: 
         "Không khóa cứng 60/75: theo refresh rate thật của màn hình đang hiển thị, tối đa 1000 Hz khi phần cứng có. Màn 75 Hz hiển thị tối đa 75 fps. Áp dụng khi Lưu, nhân Chromium nhận ở lần khởi động nhân tiếp theo. Lưu khóa ui.frame_pacing.",
         &pacing_combo,
     );
-    g.add(row, &hay, "frame pacing hz fps 60 75 120 240 1000 muot refresh rate nhip khung hinh");
+    g.add(
+        row,
+        &hay,
+        "frame pacing hz fps 60 75 120 240 1000 muot refresh rate nhip khung hinh",
+    );
+    let scroll_spin = spin(50.0, 300.0, 10.0, original.scroll_speed_percent as f64);
+    let (row, hay) = setting_row_focus(
+        "Tốc độ cuộn chuột",
+        "100% = ngang Chrome trên Linux (120px mỗi nấc bánh xe) cho cả ba nhân Servo/WebKit/Chromium. GNOME không có cài đặt tốc độ cuộn chuột để kế thừa — tốc độ con trỏ hệ thống không ảnh hưởng bánh xe. Áp dụng khi Lưu.",
+        &spin_with_unit(&scroll_spin, "%", Some("50–300")),
+        &scroll_spin,
+    );
+    a11y(
+        &scroll_spin,
+        "Tốc độ cuộn chuột (phần trăm)",
+        "100 phần trăm bằng Chrome, 120 pixel mỗi nấc bánh xe",
+    );
+    g.add(
+        row,
+        &hay,
+        "toc do cuon chuot scroll speed wheel notch chrome 120px",
+    );
     let sleep_spin = spin(sleep_min, sleep_max, 15.0, original.tab_sleep_secs as f64);
     let (row, hay) = setting_row_focus(
         "Tab nền tự ngủ sau",
@@ -1655,7 +1676,11 @@ pub fn show_settings(weak: &Weak<RefCell<App>>, parent: &gtk::Window, settings: 
         "Mặc định 4 luồng segment; trình tải tự thích ứng tăng/giảm theo tốc độ thật, lỗi và giới hạn 429 của máy chủ. File chỉ hoàn tất sau khi verify checksum.",
         &download_conn_spin,
     );
-    g.add(row, &hay, "so luong tai song song download connections segment da luong");
+    g.add(
+        row,
+        &hay,
+        "so luong tai song song download connections segment da luong",
+    );
     let download_max_spin = spin(1.0, 16.0, 1.0, original.download_max_connections as f64);
     let (row, hay) = setting_row(
         "Trần luồng thích ứng",
@@ -1669,7 +1694,11 @@ pub fn show_settings(weak: &Weak<RefCell<App>>, parent: &gtk::Window, settings: 
         "Tắt mặc định. Bật = đổi DNS phân giải tên miền file tải sang Cloudflare 1.1.1.1 (DoH) thay DNS hệ thống/nhà mạng; Trivane không tự bật WARP/Argo.",
         &doh_switch,
     );
-    g.add(row, &hay, "dns over https cloudflare 1.1.1.1 doh doi dns tai xuong");
+    g.add(
+        row,
+        &hay,
+        "dns over https cloudflare 1.1.1.1 doh doi dns tai xuong",
+    );
     let download_done_switch = pref_switch(prefs.download_show_done);
     let (row, hay) = setting_row(
         "Hiện khi tải xong",
@@ -2130,12 +2159,15 @@ pub fn show_settings(weak: &Weak<RefCell<App>>, parent: &gtk::Window, settings: 
         .map(|text| parse_extension_dirs(&text))
         .unwrap_or_default();
     new_settings.chrome_profile = profile_entry.text().trim().to_string();
-    new_settings.download_connections = download_conn_spin.value().round().clamp(1.0, 16.0) as usize;
+    new_settings.download_connections =
+        download_conn_spin.value().round().clamp(1.0, 16.0) as usize;
     new_settings.download_max_connections = download_max_spin
         .value()
         .round()
-        .clamp(new_settings.download_connections as f64, 16.0) as usize;
+        .clamp(new_settings.download_connections as f64, 16.0)
+        as usize;
     new_settings.doh_cloudflare = doh_switch.is_active();
+    new_settings.scroll_speed_percent = scroll_spin.value().round().clamp(50.0, 300.0) as u32;
     let _ = pango::WrapMode::WordChar;
     // UI preferences (ui.* KV): merge staged controls over the stored
     // prefs so immediate rows (background) are never clobbered.
@@ -2176,7 +2208,10 @@ pub fn show_settings(weak: &Weak<RefCell<App>>, parent: &gtk::Window, settings: 
             .map(|id| id.to_string())
             .unwrap_or(prefs.font_size);
         prefs.reduced_motion = motion_switch.is_active();
-        prefs.frame_pacing = pacing_combo.active_id().map(|v| v.to_string()).unwrap_or(prefs.frame_pacing);
+        prefs.frame_pacing = pacing_combo
+            .active_id()
+            .map(|v| v.to_string())
+            .unwrap_or(prefs.frame_pacing);
         prefs.hardware_acceleration = gpu_switch.is_active();
         prefs.block_third_party_cookies = cookies_switch.is_active();
         prefs.offer_save_password = offer_pw_switch.is_active();

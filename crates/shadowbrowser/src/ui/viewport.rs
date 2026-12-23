@@ -19,6 +19,7 @@ use gtk::gdk_pixbuf::Pixbuf;
 use gtk::prelude::*;
 use gtk::{gdk, glib};
 
+use shadow_core::scroll::ScrollKind;
 use shadow_core::shortcuts::{FocusContext, Modifiers, Shortcut, ShortcutAction, ShortcutRegistry};
 
 /// Browser action bound to this key press while the page has focus, if any.
@@ -348,32 +349,42 @@ impl Viewport {
         {
             let weak = weak.clone();
             let map = map.clone();
-            // Sub-pixel remainder: smooth (touchpad) deltas are
-            // fractional, and the CEF wheel path rounds to whole
-            // pixels — without carrying the remainder, slow two-finger
-            // scrolls lose most of their distance and feel sticky.
-            let remainder: Rc<Cell<(f64, f64)>> = Rc::new(Cell::new((0.0, 0.0)));
             area.connect_scroll_event(move |area, event| {
                 let (ex, ey) = map(area, event.position().0, event.position().1);
-                let (dx, dy) = match event.direction() {
-                    gdk::ScrollDirection::Up => (0.0, -90.0),
-                    gdk::ScrollDirection::Down => (0.0, 90.0),
-                    gdk::ScrollDirection::Left => (-90.0, 0.0),
-                    gdk::ScrollDirection::Right => (90.0, 0.0),
+                // Raw GDK semantics go to App, which normalises to
+                // Chrome-parity CSS pixels (shadow_core::scroll):
+                // discrete = one notch, smooth delta 1.0 = one
+                // hi-res notch (wl_pointer.axis / 10), touchpad =
+                // fractional surface units. The old hard-coded
+                // 90px/70px here was 75%/58% of Chrome's 120px.
+                let touchpad = event
+                    .device()
+                    .is_some_and(|d| d.source() == gdk::InputSource::Touchpad);
+                let (kind, notch_x, notch_y, dx, dy) = match event.direction() {
+                    gdk::ScrollDirection::Up => (ScrollKind::Discrete, 0.0, -1.0, 0.0, 0.0),
+                    gdk::ScrollDirection::Down => (ScrollKind::Discrete, 0.0, 1.0, 0.0, 0.0),
+                    gdk::ScrollDirection::Left => (ScrollKind::Discrete, -1.0, 0.0, 0.0, 0.0),
+                    gdk::ScrollDirection::Right => (ScrollKind::Discrete, 1.0, 0.0, 0.0, 0.0),
+                    _ if event.is_stop() => (ScrollKind::Stop, 0.0, 0.0, 0.0, 0.0),
                     _ => {
                         let (dx, dy) = event.delta();
-                        (dx * 70.0, dy * 70.0)
+                        let kind = if touchpad {
+                            ScrollKind::SmoothTouchpad
+                        } else {
+                            ScrollKind::SmoothMouse
+                        };
+                        (kind, 0.0, 0.0, dx, dy)
                     }
                 };
-                let (rx, ry) = remainder.get();
-                let (total_x, total_y) = (rx + dx, ry + dy);
-                let (emit_x, emit_y) = (total_x.trunc(), total_y.trunc());
-                remainder.set((total_x - emit_x, total_y - emit_y));
-                if emit_x != 0.0 || emit_y != 0.0 {
-                    if let Some(rc) = weak.upgrade() {
-                        if let Ok(mut a) = rc.try_borrow_mut() {
-                            a.viewport_scroll(tab_id, ex, ey, emit_x, emit_y);
-                        }
+                let state = event.state();
+                let modifiers = (state.contains(gdk::ModifierType::SHIFT_MASK) as u32) * 2
+                    | (state.contains(gdk::ModifierType::CONTROL_MASK) as u32) * 4
+                    | (state.contains(gdk::ModifierType::MOD1_MASK) as u32) * 8;
+                if let Some(rc) = weak.upgrade() {
+                    if let Ok(mut a) = rc.try_borrow_mut() {
+                        a.viewport_scroll(
+                            tab_id, ex, ey, kind, notch_x, notch_y, dx, dy, modifiers,
+                        );
                     }
                 }
                 glib::Propagation::Stop

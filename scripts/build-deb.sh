@@ -29,7 +29,7 @@ cef_link="${SHADOW_DEB_CEF_LINK:-$ROOT/engines/chromium}"
 # Fail closed: symlink targets are baked into the .deb, so a relative or
 # build-machine path silently ships a package whose CEF links break on
 # the install machine. Cross-building for PhiShadow's PC must pass
-# SHADOW_DEB_CEF_LINK=/home/dang-nhat-phi/rescue-hdd-20261107/Project/Trivane/engines/chromium
+# SHADOW_DEB_CEF_LINK=/home/dang-nhat-phi/rescue-hdd-20261107/Project/ShadowBrowser/engines/chromium
 case "$cef_link" in
   none) ;;
   /*) ;;

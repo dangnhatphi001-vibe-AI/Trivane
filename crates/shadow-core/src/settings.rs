@@ -31,6 +31,10 @@ pub const ENV_THEME: &str = "SHADOW_THEME";
 /// Per-run icon-theme override (`chrome`/`outline`/`glass`), handy for QA
 /// screenshots of the three button sets. Runtime-only like `SHADOW_THEME`.
 pub const ENV_ICON_THEME: &str = "SHADOW_ICON_THEME";
+pub const ENV_SCROLL_SPEED_PERCENT: &str = "SHADOW_SCROLL_SPEED_PERCENT";
+pub const DEFAULT_SCROLL_SPEED_PERCENT: u32 = 100;
+pub const MIN_SCROLL_SPEED_PERCENT: u32 = 50;
+pub const MAX_SCROLL_SPEED_PERCENT: u32 = 300;
 
 /// Hard resource ceilings. Whatever the UI spin boxes or environment say,
 /// persisted/effective settings never exceed these: background tabs sleep
@@ -282,6 +286,10 @@ pub struct Settings {
     /// provider that sees download hostnames.
     #[serde(default)]
     pub doh_cloudflare: bool,
+    /// Wheel/touchpad scroll distance multiplier, percent. 100 = Chrome
+    /// Linux parity (120 CSS px per wheel notch); see ui/viewport.rs.
+    #[serde(default = "default_scroll_speed_percent")]
+    pub scroll_speed_percent: u32,
 }
 
 fn default_download_connections() -> usize {
@@ -289,6 +297,9 @@ fn default_download_connections() -> usize {
 }
 fn default_download_max_connections() -> usize {
     8
+}
+fn default_scroll_speed_percent() -> u32 {
+    DEFAULT_SCROLL_SPEED_PERCENT
 }
 
 impl Default for Settings {
@@ -307,6 +318,7 @@ impl Default for Settings {
             download_connections: default_download_connections(),
             download_max_connections: default_download_max_connections(),
             doh_cloudflare: false,
+            scroll_speed_percent: DEFAULT_SCROLL_SPEED_PERCENT,
         }
     }
 }
@@ -398,6 +410,28 @@ impl Settings {
             }
         }
 
+        if let Some(v) = storage.get_setting("download_connections").ok().flatten() {
+            if let Ok(n) = v.trim().parse() {
+                s.download_connections = n;
+            }
+        }
+        if let Some(v) = storage
+            .get_setting("download_max_connections")
+            .ok()
+            .flatten()
+        {
+            if let Ok(n) = v.trim().parse() {
+                s.download_max_connections = n;
+            }
+        }
+        if let Some(v) = storage.get_setting("doh_cloudflare").ok().flatten() {
+            s.doh_cloudflare = v == "1" || v.eq_ignore_ascii_case("true");
+        }
+        if let Some(v) = storage.get_setting("scroll_speed_percent").ok().flatten() {
+            if let Ok(n) = v.trim().parse() {
+                s.scroll_speed_percent = n;
+            }
+        }
         s.sanitize();
         s
     }
@@ -532,6 +566,11 @@ impl Settings {
                 self.cef_renderer_limit = n;
             }
         }
+        if let Some(v) = get(ENV_SCROLL_SPEED_PERCENT) {
+            if let Ok(n) = v.trim().parse::<u32>() {
+                self.scroll_speed_percent = n;
+            }
+        }
         if let Some(v) = get(ENV_LOAD_TIMEOUT_SECS) {
             if let Ok(n) = v.trim().parse::<u64>() {
                 self.load_timeout_secs = n;
@@ -580,6 +619,13 @@ impl Settings {
         self.max_awake_background = self.max_awake_background.min(MAX_AWAKE_BACKGROUND);
         self.cef_renderer_limit = self.cef_renderer_limit.clamp(1, MAX_CEF_RENDERER_LIMIT);
         self.load_timeout_secs = self.load_timeout_secs.clamp(1, 600);
+        self.scroll_speed_percent = self
+            .scroll_speed_percent
+            .clamp(MIN_SCROLL_SPEED_PERCENT, MAX_SCROLL_SPEED_PERCENT);
+        self.download_connections = self.download_connections.clamp(1, 16);
+        self.download_max_connections = self
+            .download_max_connections
+            .clamp(self.download_connections, 16);
         if self.chrome_profile.trim().is_empty() {
             self.chrome_profile = DEFAULT_CHROME_PROFILE.to_string();
         }
@@ -621,6 +667,16 @@ impl Settings {
             ("cef_renderer_limit", s.cef_renderer_limit.to_string()),
             ("chrome_profile", s.chrome_profile.clone()),
             ("load_timeout_secs", s.load_timeout_secs.to_string()),
+            ("download_connections", s.download_connections.to_string()),
+            (
+                "download_max_connections",
+                s.download_max_connections.to_string(),
+            ),
+            (
+                "doh_cloudflare",
+                if s.doh_cloudflare { "1" } else { "0" }.to_string(),
+            ),
+            ("scroll_speed_percent", s.scroll_speed_percent.to_string()),
         ];
         let refs: Vec<(&str, &str)> = pairs.iter().map(|(k, v)| (*k, v.as_str())).collect();
         storage.set_settings(&refs)

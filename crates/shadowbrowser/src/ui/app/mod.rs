@@ -66,6 +66,9 @@ pub enum UiEvent {
 #[derive(Clone, Debug)]
 pub enum Action {
     NewTab,
+    /// Ctrl+Shift+N / menu: spawn a private window (separate
+    /// process, throwaway tmpfs profile, deleted on close).
+    NewPrivateWindow,
     OpenUrl {
         url: String,
         new_tab: bool,
@@ -838,7 +841,6 @@ pub struct CefPending {
     pub visible: bool,
 }
 
-
 /// Read real monitor refresh rates from GDK (milli-Hz) and publish
 /// them for engine frame pacing: SHADOW_DISPLAY_HZ = monitor at the
 /// window, SHADOW_MAX_DISPLAY_HZ = fastest attached monitor. This is
@@ -874,6 +876,9 @@ pub struct App {
     pub(super) storage: Storage,
     pub(super) vault: Option<Vault>,
     pub(super) settings: Settings,
+    /// Private (incognito) window: throwaway profile, no history /
+    /// session persistence, extensions off. Set from TRIVANE_PRIVATE.
+    pub(super) private: bool,
     pub(super) tabs: TabManager,
     /// Vertical-tabs overlay (spaces/groups/pins) keyed by `TabId`;
     /// `TabManager` stays the owner of the flat tab list and session.
@@ -1160,6 +1165,7 @@ struct MainMenuState {
     groups: Vec<(GroupId, String, usize, bool)>,
     extensions_enabled: bool,
     extension_dir_count: usize,
+    private: bool,
 }
 
 /// Menu contents in Chrome's (Vietnamese) order:
@@ -1172,7 +1178,9 @@ struct MainMenuState {
 /// Rows backed by a real feature dispatch its `Action`; rows without
 /// a backend are `menu_unsupported` (badged + toast), never dead.
 fn main_menu_entries(state: &MainMenuState) -> Vec<MenuEntry> {
-    let profile_subtitle = if state.vault_exists {
+    let profile_subtitle = if state.private {
+        "Ẩn danh — không lưu lịch sử, cookie hay phiên; đóng cửa sổ là xóa sạch".to_string()
+    } else if state.vault_exists {
         format!(
             "Chưa đăng nhập tài khoản · Vault cục bộ · {} mật khẩu đã lưu",
             state.password_count
@@ -1316,10 +1324,19 @@ fn main_menu_entries(state: &MainMenuState) -> Vec<MenuEntry> {
     vec![
         menu_item("＋", "Thẻ mới", Some("Ctrl+T"), Action::NewTab),
         menu_unsupported("▢", "Cửa sổ mới", Some("Ctrl+N")),
-        menu_unsupported("🕶", "Cửa sổ ẩn danh mới", Some("Ctrl+Shift+N")),
+        menu_item(
+            "🕶",
+            "Cửa sổ ẩn danh mới",
+            Some("Ctrl+Shift+N"),
+            Action::NewPrivateWindow,
+        ),
         MenuEntry::Separator,
         MenuEntry::Profile {
-            title: "Hồ sơ cục bộ".into(),
+            title: if state.private {
+                "🕶 Ẩn danh".into()
+            } else {
+                "Hồ sơ cục bộ".into()
+            },
             subtitle: profile_subtitle,
         },
         MenuEntry::Separator,
@@ -1482,7 +1499,14 @@ impl App {
         let engines = EnginePaths::discover();
         let storage = Storage::open(&paths.db_path())
             .map_err(|e| format!("không mở được cơ sở dữ liệu: {e}"))?;
-        let settings = Settings::load(&storage);
+        let private = std::env::var_os("TRIVANE_PRIVATE").is_some();
+        let mut settings = Settings::load(&storage);
+        if private {
+            // Extensions never run in a private window (Chrome
+            // default), even if env named directories.
+            settings.extensions_enabled = false;
+            settings.extension_dirs.clear();
+        }
         let policy = SleepPolicy::new(settings.tab_sleep_secs, settings.max_awake_background);
         let tabs = TabManager::new(policy);
         let (ui_tx, ui_rx) = glib::MainContext::channel::<UiEvent>(glib::Priority::DEFAULT_IDLE);
@@ -1493,11 +1517,15 @@ impl App {
         };
         // Session restore: metadata only. Background tabs come back asleep
         // (see `restore_session`), so relaunch spawns at most one renderer.
-        let mut pending_session = match storage.load_session() {
-            Ok(snap) => snap.filter(|snap| !snap.is_empty()),
-            Err(e) => {
-                eprintln!("[session] không đọc được phiên đã lưu: {e}");
-                None
+        let mut pending_session = if private {
+            None
+        } else {
+            match storage.load_session() {
+                Ok(snap) => snap.filter(|snap| !snap.is_empty()),
+                Err(e) => {
+                    eprintln!("[session] không đọc được phiên đã lưu: {e}");
+                    None
+                }
             }
         };
         // Workspace snapshot beside the session. Storage synthesises a
@@ -1506,11 +1534,15 @@ impl App {
         // corrupt/future-version values, so `None` here with a saved
         // session means a real IO error — the guard then keeps
         // `save_session` from overwriting a workspace we failed to read.
-        let mut pending_workspace = match storage.load_workspace_snapshot() {
-            Ok(snap) => snap,
-            Err(e) => {
-                eprintln!("[session] không đọc được workspace đã lưu: {e}");
-                None
+        let mut pending_workspace = if private {
+            None
+        } else {
+            match storage.load_workspace_snapshot() {
+                Ok(snap) => snap,
+                Err(e) => {
+                    eprintln!("[session] không đọc được workspace đã lưu: {e}");
+                    None
+                }
             }
         };
         // Startup preference (Settings → Khi khởi động): anything but
@@ -1522,8 +1554,7 @@ impl App {
                 pending_session = None;
                 pending_workspace = None;
                 if prefs.startup == "page" && !prefs.startup_page.trim().is_empty() {
-                    initial_url =
-                        shadow_core::url::normalize_user_input(prefs.startup_page.trim());
+                    initial_url = shadow_core::url::normalize_user_input(prefs.startup_page.trim());
                 }
             }
         }
@@ -1547,6 +1578,7 @@ impl App {
             storage,
             vault: None,
             settings,
+            private,
             tabs,
             workspace: Workspace::new(),
             sidebar_prefs: SidebarPrefs::default(),
@@ -1647,8 +1679,24 @@ impl App {
 
         // ------------------------------------------------------------- window
         let window = gtk::Window::new(gtk::WindowType::Toplevel);
-        window.set_title("Trivane");
+        window.set_title(if self.private {
+            "Trivane Ẩn danh"
+        } else {
+            "Trivane"
+        });
         window.set_default_size(1240, 830);
+        {
+            // Closing the window must end the process: without this
+            // the widget dies but gtk::main() runs on headless
+            // (engines alive, and a private window's throwaway
+            // profile never wiped). Same teardown as Action::Quit.
+            let weak_close = weak.clone();
+            window.connect_delete_event(move |_, _| {
+                with_app(&weak_close, |app| app.save_session());
+                gtk::main_quit();
+                glib::Propagation::Proceed
+            });
+        }
         window.style_context().add_class("shadow-window");
         window
             .style_context()
@@ -1657,7 +1705,11 @@ impl App {
         // --------------------------------------------------------- header bar
         let header = gtk::HeaderBar::new();
         header.set_show_close_button(true);
-        header.set_title(Some("Trivane"));
+        header.set_title(Some(if self.private {
+            "Trivane Ẩn danh"
+        } else {
+            "Trivane"
+        }));
 
         // Vertical/horizontal tab toggle: always visible in the header
         // so the way back is obvious whichever layout is active.
@@ -1734,9 +1786,8 @@ impl App {
         // Wheel over the strip scrolls tabs horizontally with a
         // glide (strip.rs); handled on the strip itself so the
         // scrolled window's instant jump never also fires.
-        self.tab_box.add_events(
-            gtk::gdk::EventMask::SCROLL_MASK | gtk::gdk::EventMask::SMOOTH_SCROLL_MASK,
-        );
+        self.tab_box
+            .add_events(gtk::gdk::EventMask::SCROLL_MASK | gtk::gdk::EventMask::SMOOTH_SCROLL_MASK);
         {
             let w = weak.clone();
             self.tab_box.connect_scroll_event(move |_, event| {
@@ -1744,10 +1795,8 @@ impl App {
                 let delta = if dx.abs() > dy.abs() { dx } else { dy };
                 let step = match event.direction() {
                     gtk::gdk::ScrollDirection::Smooth => delta * 48.0,
-                    gtk::gdk::ScrollDirection::Down
-                    | gtk::gdk::ScrollDirection::Right => 120.0,
-                    gtk::gdk::ScrollDirection::Up
-                    | gtk::gdk::ScrollDirection::Left => -120.0,
+                    gtk::gdk::ScrollDirection::Down | gtk::gdk::ScrollDirection::Right => 120.0,
+                    gtk::gdk::ScrollDirection::Up | gtk::gdk::ScrollDirection::Left => -120.0,
                     _ => 0.0,
                 };
                 if step != 0.0 {
@@ -1916,8 +1965,7 @@ impl App {
         }
         toolbar.pack_start(&home_btn, false, false, 0);
 
-        self.addr
-            .set_placeholder_text(Some(OMNIBOX_PLACEHOLDER));
+        self.addr.set_placeholder_text(Some(OMNIBOX_PLACEHOLDER));
         self.addr.set_hexpand(true);
         self.addr.set_width_chars(40);
         self.addr.style_context().add_class("addr-entry");
@@ -2008,6 +2056,14 @@ impl App {
             let w = weak.clone();
             btn.connect_clicked(move |_| send(&w, action.clone()));
             toolbar.pack_start(&btn, false, false, 0);
+        }
+        if self.private {
+            let badge = gtk::Label::new(Some("🕶 Ẩn danh"));
+            badge.style_context().add_class("private-badge");
+            badge.set_tooltip_text(Some(
+                "Chế độ ẩn danh: không lưu lịch sử/cookie/phiên, đóng cửa sổ là xóa sạch",
+            ));
+            toolbar.pack_start(&badge, false, false, 0);
         }
         toolbar.pack_start(&menu_btn, false, false, 0);
 
@@ -2740,7 +2796,10 @@ impl App {
             self.addr.allocated_height().max(1),
         ));
         self.omnibox.popover.popup();
-        self::tabs::animate_popover_in(self.omnibox.popover.upcast_ref(), self::tabs::motion_enabled(&self.storage));
+        self::tabs::animate_popover_in(
+            self.omnibox.popover.upcast_ref(),
+            self::tabs::motion_enabled(&self.storage),
+        );
     }
 
     fn close_omnibox(&mut self) {
@@ -3179,7 +3238,10 @@ impl App {
         }
         self.omnibox.site_box.show_all();
         self.omnibox.site_popover.popup();
-        self::tabs::animate_popover_in(self.omnibox.site_popover.upcast_ref(), self::tabs::motion_enabled(&self.storage));
+        self::tabs::animate_popover_in(
+            self.omnibox.site_popover.upcast_ref(),
+            self::tabs::motion_enabled(&self.storage),
+        );
     }
 
     /// Snapshot the live state the ⋮ menu renders from (zoom,
@@ -3208,6 +3270,7 @@ impl App {
             groups,
             extensions_enabled: self.settings.extensions_enabled,
             extension_dir_count: self.settings.extension_dirs.len(),
+            private: self.private,
         }
     }
 
@@ -3751,9 +3814,39 @@ impl App {
         }
     }
 
+    /// Spawn a private window: a separate process whose profile
+    /// lives in a throwaway tmpfs dir (created + deleted by the
+    /// child, see main.rs `--private`). All three engines inherit
+    /// the isolated paths, so no cookie/cache/history can leak
+    /// into or out of the main profile. Appearance + scroll speed
+    /// ride along via env so it feels like the same browser;
+    /// extensions deliberately do not.
+    fn open_private_window(&mut self) {
+        let exe = std::env::current_exe().unwrap_or_else(|_| "shadowbrowser".into());
+        let result = std::process::Command::new(exe)
+            .arg("--private")
+            .env(
+                "SHADOW_SCROLL_SPEED_PERCENT",
+                self.settings.scroll_speed_percent.to_string(),
+            )
+            .env("SHADOW_THEME", self.settings.theme.as_str())
+            .env("SHADOW_ICON_THEME", self.settings.icon_theme.as_str())
+            .env_remove("SHADOW_EXTENSION_DIRS")
+            .env_remove("SHADOW_EXTENSIONS_ENABLED")
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn();
+        match result {
+            Ok(_) => self.toast("Đã mở cửa sổ ẩn danh — đóng là xóa sạch"),
+            Err(e) => self.toast(format!("Không mở được cửa sổ ẩn danh: {e}")),
+        }
+    }
+
     pub(crate) fn perform(&mut self, action: Action) {
         match action {
             Action::NewTab => self.open_new_tab("shadow://home".to_string(), true),
+            Action::NewPrivateWindow => self.open_private_window(),
             Action::OpenUrl { url, new_tab } => self.action_open_url(&url, new_tab),
             Action::NavigateTab { tab, url } => {
                 let normalized = shadow_core::url::normalize_user_input(&url);
@@ -4221,6 +4314,7 @@ mod menu_tests {
             groups: Vec::new(),
             extensions_enabled: false,
             extension_dir_count: 0,
+            private: false,
         }
     }
 
@@ -4339,7 +4433,6 @@ mod menu_tests {
         let rows = items(&entries);
         for gap in [
             "Cửa sổ mới",
-            "Cửa sổ ẩn danh mới",
             "Dịch",
             "Tìm và chỉnh sửa",
         ] {
@@ -4358,6 +4451,10 @@ mod menu_tests {
                 .map(|(_, s, _, _, _)| *s)
         };
         assert_eq!(hint(|a| matches!(a, Action::NewTab)), Some(Some("Ctrl+T")));
+        assert_eq!(
+            hint(|a| matches!(a, Action::NewPrivateWindow)),
+            Some(Some("Ctrl+Shift+N"))
+        );
         assert_eq!(
             hint(|a| matches!(a, Action::ShowDownloads)),
             Some(Some("Ctrl+J"))

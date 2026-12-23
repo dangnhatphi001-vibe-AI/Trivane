@@ -17,6 +17,7 @@ fn set_a11y_name(widget: &impl IsA<gtk::Widget>, name: &str) {
 }
 
 use shadow_core::engine::{EngineKind, EnginePreference};
+use shadow_core::scroll::{normalize as normalize_scroll, ScrollKind};
 use shadow_core::shortcuts::{FocusContext, Modifiers, Shortcut, ShortcutAction, ShortcutRegistry};
 use shadow_core::storage::HOST_ENGINE_RULE_SETTING_PREFIX;
 use shadow_core::tab::{ClosedTab, SessionSnapshot, TabId, TabManager};
@@ -982,7 +983,19 @@ impl App {
         }
     }
 
-    pub(crate) fn viewport_scroll(&mut self, tab_id: TabId, x: i32, y: i32, dx: f64, dy: f64) {
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn viewport_scroll(
+        &mut self,
+        tab_id: TabId,
+        x: i32,
+        y: i32,
+        kind: ScrollKind,
+        notch_x: f64,
+        notch_y: f64,
+        raw_dx: f64,
+        raw_dy: f64,
+        modifiers: u32,
+    ) {
         let Some((engine, servo_tx, cef_uid)) = self
             .tab_uis
             .get(&tab_id)
@@ -990,18 +1003,59 @@ impl App {
         else {
             return;
         };
+        // Chrome-parity distance (120px/notch at 100%) scaled by the
+        // user's scroll-speed setting. GNOME has no mouse scroll
+        // speed to inherit — pointer speed does not affect the wheel
+        // and natural-scroll is already in the event sign.
+        let (mut dx, mut dy) = normalize_scroll(
+            kind,
+            notch_x,
+            notch_y,
+            raw_dx,
+            raw_dy,
+            self.settings.scroll_speed_percent,
+        );
         match engine {
             Some(EngineKind::Servo) => {
-                if let Some(tx) = servo_tx {
-                    let _ = tx.send(ServoCmd::Scroll { dx, dy });
+                // Shift+wheel = horizontal (Chromium does this itself
+                // from the modifier; Servo gets a script scroll).
+                if modifiers & 2 != 0 && dx == 0.0 {
+                    dx = dy;
+                    dy = 0.0;
+                }
+                if dx != 0.0 || dy != 0.0 {
+                    if let Some(tx) = servo_tx {
+                        let _ = tx.send(ServoCmd::Scroll { dx, dy, x, y });
+                    }
                 }
             }
             Some(EngineKind::Chromium) => {
                 if self.cef_ready {
                     if let (Some(uid), Some(cef)) = (cef_uid, &self.cef) {
-                        // CEF wheel deltas are positive scrolling up; DOM wheel
-                        // delta is positive scrolling down.
-                        let _ = cef.wheel(uid, x, y, -dx.round() as i32, -dy.round() as i32);
+                        // CEF deltas/ticks are positive scrolling up;
+                        // DOM/normalised deltas are positive down.
+                        let ticks_x = if kind == ScrollKind::Discrete {
+                            -notch_x
+                        } else {
+                            -dx / shadow_core::scroll::WHEEL_NOTCH_PX
+                        };
+                        let ticks_y = if kind == ScrollKind::Discrete {
+                            -notch_y
+                        } else {
+                            -dy / shadow_core::scroll::WHEEL_NOTCH_PX
+                        };
+                        let _ = cef.wheel(
+                            uid,
+                            x,
+                            y,
+                            -dx,
+                            -dy,
+                            ticks_x,
+                            ticks_y,
+                            kind.is_precise(),
+                            kind == ScrollKind::Stop,
+                            modifiers,
+                        );
                     }
                 }
             }
@@ -1576,9 +1630,6 @@ impl App {
         } else {
             CaptureFocus::Other
         };
-        // Ctrl+Shift+N (Chrome incognito) has no registry action
-        // and no backend: claim it for the honest toast, matching
-        // the ⋮ menu row, instead of forwarding it to the page.
         // Esc cancels an in-flight tab drag before anything else
         // (find bar / fullscreen / stop-loading), Chrome-style.
         if name.eq_ignore_ascii_case("escape") && self.cancel_tab_drag() {
@@ -1599,10 +1650,6 @@ impl App {
                 || name.eq_ignore_ascii_case("next"))
         {
             return self.move_active_tab_by(1);
-        }
-        if name.eq_ignore_ascii_case("n") && modifiers == Modifiers::CTRL_SHIFT {
-            self.toast("«Cửa sổ ẩn danh mới» chưa hỗ trợ trong Trivane");
-            return true;
         }
         let Some(action) = capture_shortcut_action(focus, name, modifiers) else {
             return false;
@@ -1652,6 +1699,7 @@ impl App {
         use ShortcutAction as S;
         match action {
             S::NewTab => self.perform(Action::NewTab),
+            S::NewPrivateWindow => self.perform(Action::NewPrivateWindow),
             // Close the tab whose viewport had focus, not just the active
             // one (they are the same in normal flow).
             S::CloseTab => self.perform(Action::CloseTab(tab_id)),

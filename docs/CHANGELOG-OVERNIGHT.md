@@ -1,3 +1,8 @@
+## v0.4.20 — 23/12/2026
+
+- **Ẩn danh thật**: Ctrl+Shift+N / menu ⋮ / `shadowbrowser --private [url]` mở tiến trình riêng, hồ sơ + cache tạm dưới `XDG_RUNTIME_DIR` (tmpfs, 0700) xoá sạch khi đóng; cả ba nhân Servo/WebKit/CEF dùng hồ sơ tạm, không ghi lịch sử/phiên, extension tắt, badge "🕶 Ẩn danh" + title "Trivane Ẩn danh". Chặn copy dữ liệu Servo legacy vào cửa sổ ẩn danh.
+- **Tốc độ cuộn ngang Chrome**: GNOME/Wayland không có cài đặt tốc độ cuộn chuột để kế thừa (tốc độ con trỏ không ảnh hưởng bánh xe). Chuẩn hoá 120px/nấc ở 100% (cũ: CEF/Servo 90px, smooth 70px, WebKit ~81px native + bù delta phụ), CEF chuyển sang `SendWheelEvent` PIXEL granularity để Chromium animate đà cuộn + Ctrl+wheel zoom/Shift+wheel ngang, touchpad PRECISE + phase. Cài đặt mới "Tốc độ cuộn chuột" 50–300% (Hiệu suất), lưu bền; sửa luôn download_connections/download_max_connections/doh_cloudflare trước đây không được lưu.
+
 ## v0.4.19 — 23/12/2026
 
 - Đổi tên hiển thị ShadowBrowser → **Trivane** (desktop Name, title cửa sổ, trang chủ, About/Cài đặt, README). Giữ nguyên package/binary/profile `shadowbrowser` (`~/.local/share/shadowbrowser`) để không mất dữ liệu/đăng nhập; logo mẫu C ba lớp giữ nguyên.

@@ -15,6 +15,7 @@ pub mod omnibox;
 pub mod palette;
 pub mod paths;
 pub mod perf;
+pub mod scroll;
 pub mod settings;
 pub mod shortcuts;
 pub mod storage;
@@ -23,8 +24,7 @@ pub mod url;
 pub mod workspace;
 
 pub use engine::{
-    is_sensitive_auth_url, EngineKind, EnginePreference, PageClass, RoutePlan, RouteRequest,
-    Router,
+    is_sensitive_auth_url, EngineKind, EnginePreference, PageClass, RoutePlan, RouteRequest, Router,
 };
 pub use health::{FailureKind, HostHealth};
 pub use palette::{

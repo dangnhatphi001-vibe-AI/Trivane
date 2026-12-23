@@ -471,6 +471,7 @@ pub enum ShortcutAction {
     /// tab (Chrome semantics), so `9` does not mean "ninth".
     SelectTab(u8),
     NewWindow,
+    NewPrivateWindow,
     CloseWindow,
     FocusAddress,
     /// F6 / Shift+F6: cycle focus between tab strip, toolbar, address
@@ -542,6 +543,7 @@ impl ShortcutAction {
             "next_tab" => NextTab,
             "prev_tab" => PrevTab,
             "new_window" => NewWindow,
+            "new_private_window" => NewPrivateWindow,
             "close_window" => CloseWindow,
             "focus_address" => FocusAddress,
             "focus_next_pane" => FocusNextPane,
@@ -598,6 +600,7 @@ impl ShortcutAction {
             SelectTab(9) => "Chuyển tới tab cuối".into(),
             SelectTab(n) => format!("Chuyển tới tab {n}"),
             NewWindow => "Cửa sổ mới".into(),
+            NewPrivateWindow => "Cửa sổ ẩn danh mới".into(),
             CloseWindow => "Đóng cửa sổ".into(),
             FocusAddress => "Nhảy tới thanh địa chỉ".into(),
             FocusNextPane => "Chuyển vùng focus tiếp theo".into(),
@@ -713,6 +716,7 @@ impl ShortcutRegistry {
             );
         }
         add(M::CTRL, Char('n'), A::NewWindow);
+        add(M::CTRL_SHIFT, Char('n'), A::NewPrivateWindow);
         add(M::CTRL_SHIFT, Char('w'), A::CloseWindow);
         // Address bar & focus
         add(M::CTRL, Char('l'), A::FocusAddress);

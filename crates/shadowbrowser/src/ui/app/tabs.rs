@@ -20,9 +20,7 @@ use shadow_core::workspace::{
 };
 
 use super::tab_drag::{slot_x, strip_width, tab_width};
-use super::{
-    refresh_icon_theme, set_button_icon, with_app, Action, App, TabMode, TabUi, UiEvent,
-};
+use super::{refresh_icon_theme, set_button_icon, with_app, Action, App, TabMode, TabUi, UiEvent};
 use crate::ui::home::{self, EngineStatus, HomeData};
 use crate::ui::truncate_chars;
 
@@ -1309,9 +1307,7 @@ impl App {
             main_btn.connect_motion_notify_event(move |btn, event| {
                 if event.state().contains(gtk::gdk::ModifierType::BUTTON1_MASK) {
                     let (x, y) = event.position();
-                    if let Some((sx, _)) =
-                        btn.translate_coordinates(&strip, x as i32, y as i32)
-                    {
+                    if let Some((sx, _)) = btn.translate_coordinates(&strip, x as i32, y as i32) {
                         with_app(&w, |app| app.tab_drag_motion(id, sx as f64));
                     }
                     return gtk::glib::Propagation::Stop;
@@ -1463,7 +1459,9 @@ impl App {
 
     pub(super) fn action_open_url(&mut self, raw: &str, new_tab: bool) {
         let url = shadow_core::url::normalize_user_input(raw);
-        if std::env::var_os("SHADOW_DEBUG").is_some() { eprintln!("[dbg] action_open_url raw={raw:?} -> url={url:?} new_tab={new_tab}"); }
+        if std::env::var_os("SHADOW_DEBUG").is_some() {
+            eprintln!("[dbg] action_open_url raw={raw:?} -> url={url:?} new_tab={new_tab}");
+        }
         if new_tab {
             self.open_new_tab(url, true);
         } else if let Some(id) = self.tabs.active_id() {
@@ -1555,10 +1553,7 @@ impl App {
     /// before teardown so the ghost can be inserted *after*
     /// `sync_tab_layout`. Returns (vertical, sidebar index,
     /// strip x, width, height).
-    fn tab_close_ghost_slot(
-        &self,
-        root: &gtk::Box,
-    ) -> Option<(bool, i32, i32, i32, i32)> {
+    fn tab_close_ghost_slot(&self, root: &gtk::Box) -> Option<(bool, i32, i32, i32, i32)> {
         if !motion_enabled(&self.storage) {
             return None;
         }
@@ -1594,7 +1589,9 @@ impl App {
             ghost.set_size_request(-1, h0);
             ghost.set_hexpand(true);
             self.sidebar_box.pack_start(&ghost, false, false, 0);
-            let index = index.min(self.sidebar_box.children().len() as i32 - 1).max(0);
+            let index = index
+                .min(self.sidebar_box.children().len() as i32 - 1)
+                .max(0);
             self.sidebar_box.reorder_child(&ghost, index);
         } else {
             // Strip ghost only fades where the pill was; surviving
@@ -2100,7 +2097,9 @@ impl App {
                 snap.scroll_x = 0.0;
                 snap.scroll_y = 0.0;
             }
-            let script = snap.restore_script(!tab.restore_reload_done && !shadow_core::engine::is_sensitive_auth_url(&tab.url));
+            let script = snap.restore_script(
+                !tab.restore_reload_done && !shadow_core::engine::is_sensitive_auth_url(&tab.url),
+            );
             tab.pending_restore = Some(snap);
             tab.restore_in_flight = true;
             script
@@ -2247,7 +2246,9 @@ impl App {
             return;
         }
         let url = raw_url.trim().to_string();
-        if std::env::var_os("SHADOW_DEBUG").is_some() { eprintln!("[dbg] navigate_tab id={tab_id} url={url:?}"); }
+        if std::env::var_os("SHADOW_DEBUG").is_some() {
+            eprintln!("[dbg] navigate_tab id={tab_id} url={url:?}");
+        }
         if is_internal_url(&url) {
             self.release_engine(tab_id);
             self.navigate_internal(tab_id, &url);
@@ -2275,9 +2276,7 @@ impl App {
             now,
         );
         if plan.servo_auth_warning {
-            self.toast(
-                "⚠ Ép Servo trang đăng nhập: có thể lỗi cookie/mất phiên",
-            );
+            self.toast("⚠ Ép Servo trang đăng nhập: có thể lỗi cookie/mất phiên");
         }
         let mut candidates = Vec::new();
         if std::env::var_os("SHADOW_DEBUG").is_some() {
@@ -2684,7 +2683,7 @@ impl App {
             .update_meta(tab_id, Some(&final_url), Some(&final_title));
 
         let now = unix_now();
-        let should_record = is_web_url(&final_url) && (was_initial || url_changed);
+        let should_record = !self.private && is_web_url(&final_url) && (was_initial || url_changed);
         if should_record {
             let _ = self.storage.record_visit(&final_url, &final_title, now);
             if let Some(host) = host_of(&final_url) {
@@ -2789,6 +2788,11 @@ impl App {
     /// `save_session_with_workspace` here — that would delete the
     /// stored snapshot.
     pub(super) fn save_session(&mut self) {
+        // Private window: session/history never persist, not even
+        // into the throwaway profile.
+        if self.private {
+            return;
+        }
         if self.tabs.is_empty() || self.tab_uis.is_empty() {
             return;
         }

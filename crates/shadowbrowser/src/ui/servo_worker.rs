@@ -39,6 +39,9 @@ pub enum ServoCmd {
     Scroll {
         dx: f64,
         dy: f64,
+        /// Pointer position for nested-scroller targeting.
+        x: i32,
+        y: i32,
     },
     Navigate {
         url: String,
@@ -464,13 +467,23 @@ fn run_worker<F>(
                     meta_interval = META_BASE;
                     next_meta_due = next_meta_due.min(Instant::now() + META_AFTER_INPUT);
                 }
-                ServoCmd::Scroll { dx, dy } => {
-                    // Servo's WebDriver has no wheel action; scroll the viewport
-                    // through script, which matches how the screenshot is taken.
-                    let script =
-                        "window.scrollBy(arguments[0], arguments[1]); return window.scrollY;";
-                    let _ = session
-                        .execute_sync(script, vec![serde_json::json!(dx), serde_json::json!(dy)]);
+                ServoCmd::Scroll { dx, dy, x, y } => {
+                    // Servo's WebDriver has no wheel action; scroll
+                    // through script. Target the scrollable ancestor
+                    // under the pointer (nested scrollers), smooth
+                    // behaviour for the Chrome-like glide; fall back
+                    // to the window. No DOM wheel event is produced
+                    // — known Servo limit.
+                    let script = "var el=document.elementFromPoint(arguments[2],arguments[3]);                        while(el&&el!==document.body){var st=getComputedStyle(el);                        if((st.overflowY==='auto'||st.overflowY==='scroll')&&el.scrollHeight>el.clientHeight)break;                        el=el.parentElement;}                        var t=(el&&el!==document.body)?el:window;                        t.scrollBy({left:arguments[0],top:arguments[1],behavior:'smooth'});                        return window.scrollY;";
+                    let _ = session.execute_sync(
+                        script,
+                        vec![
+                            serde_json::json!(dx),
+                            serde_json::json!(dy),
+                            serde_json::json!(x),
+                            serde_json::json!(y),
+                        ],
+                    );
                     dirty = true;
                     shot_interval = SHOT_BASE;
                 }
@@ -585,7 +598,9 @@ fn run_worker<F>(
                     // need an explicit return here or Servo yields null.
                     let script = if script.trim_start().starts_with('(') {
                         format!("return {script}")
-                    } else { script };
+                    } else {
+                        script
+                    };
                     let result = session
                         .execute_sync(&script, vec![])
                         .map_err(|err| err.to_string());
@@ -1038,7 +1053,12 @@ fn merge_scrolls(cmds: Vec<ServoCmd>) -> Vec<ServoCmd> {
     let mut merged: Vec<ServoCmd> = Vec::with_capacity(cmds.len());
     for cmd in cmds {
         match (merged.last_mut(), cmd) {
-            (Some(ServoCmd::Scroll { dx, dy }), ServoCmd::Scroll { dx: ndx, dy: ndy }) => {
+            (
+                Some(ServoCmd::Scroll { dx, dy, .. }),
+                ServoCmd::Scroll {
+                    dx: ndx, dy: ndy, ..
+                },
+            ) => {
                 *dx += ndx;
                 *dy += ndy;
             }
@@ -1245,14 +1265,29 @@ mod tests {
     #[test]
     fn consecutive_scrolls_merge() {
         let merged = merge_scrolls(vec![
-            ServoCmd::Scroll { dx: 0.0, dy: 10.0 },
-            ServoCmd::Scroll { dx: 1.0, dy: 20.0 },
+            ServoCmd::Scroll {
+                dx: 0.0,
+                dy: 10.0,
+                x: 0,
+                y: 0,
+            },
+            ServoCmd::Scroll {
+                dx: 1.0,
+                dy: 20.0,
+                x: 0,
+                y: 0,
+            },
             ServoCmd::Shot,
-            ServoCmd::Scroll { dx: 0.0, dy: 5.0 },
+            ServoCmd::Scroll {
+                dx: 0.0,
+                dy: 5.0,
+                x: 0,
+                y: 0,
+            },
         ]);
         assert_eq!(merged.len(), 3);
         match &merged[0] {
-            ServoCmd::Scroll { dx, dy } => assert_eq!((*dx, *dy), (1.0, 30.0)),
+            ServoCmd::Scroll { dx, dy, .. } => assert_eq!((*dx, *dy), (1.0, 30.0)),
             other => panic!("expected merged scroll, got {other:?}"),
         }
     }

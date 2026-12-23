@@ -27,6 +27,10 @@ pub const CSS: &str = r#"
 * {
   font-family: "Roboto", "Noto Sans", "DejaVu Sans", "Cantarell", sans-serif;
 }
+.private-badge {
+  background-color: #5f6368; color: #ffffff; font-weight: 700;
+  border-radius: 999px; padding: 3px 10px; margin: 0 4px;
+}
 window {
   /* Chrome dark grey, not pitch black: page #303134, frame #35363a,
      toolbar/active tab #3c4043. */

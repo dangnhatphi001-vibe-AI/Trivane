@@ -1020,13 +1020,38 @@ class BrowserEngine {
   void HandleWheel(const json& cmd) {
     auto tab = GetTab(cmd);
     if (!tab || tab->closing() || !tab->browser()) return;
-    CefMouseEvent ev;
-    ev.x = cmd.value("x", 0);
-    ev.y = cmd.value("y", 0);
+    // SendWheelEvent (CEF 158): the deprecated SendMouseWheelEvent
+    // tagged every delta precision-scrolling, so Chromium scrolled
+    // 1:1 with no glide animation — the "short + jerky" feel vs
+    // Chrome. Mouse notches now go as PIXEL granularity (animated
+    // 120px glide, Ctrl+wheel zooms), touchpad deltas stay PRECISE
+    // with BEGAN/CHANGED/ENDED phases for kinetic scrolling.
+    CefWheelInputEvent ev;
+    ev.size = sizeof(ev);
     ev.modifiers = Modifiers(cmd);
-    int dx = cmd.value("dx", 0);
-    int dy = cmd.value("dy", 0);
-    tab->browser()->GetHost()->SendMouseWheelEvent(ev, dx, dy);
+    ev.x = static_cast<float>(cmd.value("x", 0));
+    ev.y = static_cast<float>(cmd.value("y", 0));
+    ev.delta_x = static_cast<float>(cmd.value("dx", 0.0));
+    ev.delta_y = static_cast<float>(cmd.value("dy", 0.0));
+    ev.wheel_ticks_x = static_cast<float>(cmd.value("ticks_x", 0.0));
+    ev.wheel_ticks_y = static_cast<float>(cmd.value("ticks_y", 0.0));
+    const bool precise = cmd.value("precise", false);
+    const bool ended = cmd.value("ended", false);
+    ev.delta_units = precise ? CEF_GESTURE_SCROLL_PRECISE_PIXEL
+                             : CEF_GESTURE_SCROLL_PIXEL;
+    if (ended) {
+      ev.phase = CEF_WHEEL_PHASE_ENDED;
+      ev.momentum_phase = CEF_WHEEL_PHASE_NONE;
+    } else if (precise) {
+      // No explicit began signal from GDK3; CHANGED without a prior
+      // BEGAN is accepted by Chromium's gesture recognizer.
+      ev.phase = CEF_WHEEL_PHASE_CHANGED;
+      ev.momentum_phase = CEF_WHEEL_PHASE_NONE;
+    } else {
+      ev.phase = CEF_WHEEL_PHASE_NONE;
+      ev.momentum_phase = CEF_WHEEL_PHASE_NONE;
+    }
+    tab->browser()->GetHost()->SendWheelEvent(ev);
   }
 
   // Raw touch contacts -> Chromium gesture recognition (touch scroll

@@ -25,6 +25,7 @@ Trivane — trình duyệt lai Servo / WebKitGTK / Chromium (CEF)
 
 CÁCH DÙNG:
   shadowbrowser [url]                     Mở giao diện (mặc định shadow://home)
+  shadowbrowser --private [url]           Cửa sổ ẩn danh: hồ sơ tạm, đóng là xóa sạch
   shadowbrowser doctor                    Kiểm tra nhân, helper, runtime và kho dữ liệu
   shadowbrowser resolve <url> [--engine auto|servo|webkit|chromium] [--extensions]
                                           Xem kế hoạch chọn nhân + chuỗi dự phòng
@@ -54,6 +55,9 @@ fn main() -> ExitCode {
             }
         };
     }
+    if args[0] == "--private" || args[0] == "--incognito" {
+        return run_private(args.get(1).cloned());
+    }
     match args[0].as_str() {
         "-V" | "--version" | "version" => {
             println!("shadowbrowser {}", env!("CARGO_PKG_VERSION"));
@@ -79,6 +83,53 @@ fn main() -> ExitCode {
                 ExitCode::from(1)
             }
         },
+    }
+}
+
+/// Private window: profile + cache in a throwaway directory under
+/// XDG_RUNTIME_DIR (tmpfs, owner-only), deleted when the window
+/// closes. Every engine derives its data dirs from SHADOW_HOME /
+/// SHADOW_CACHE_DIR, so WebKit cookies, the CEF profile and Servo
+/// site data are all born and die inside it; history/session are
+/// additionally never written (App::private guards).
+fn run_private(url: Option<String>) -> ExitCode {
+    let base = std::env::var_os("XDG_RUNTIME_DIR")
+        .map(PathBuf::from)
+        .filter(|d| d.is_dir())
+        .unwrap_or_else(std::env::temp_dir);
+    let dir = base.join(format!(
+        "trivane-private-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0)
+    ));
+    if let Err(e) = std::fs::create_dir_all(&dir) {
+        eprintln!("shadowbrowser: không tạo được hồ sơ ẩn danh tạm: {e}");
+        return ExitCode::from(1);
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700));
+    }
+    std::env::set_var("TRIVANE_PRIVATE", "1");
+    std::env::set_var("SHADOW_HOME", dir.join("profile"));
+    std::env::set_var("SHADOW_CACHE_DIR", dir.join("cache"));
+    std::env::remove_var("SHADOW_EXTENSION_DIRS");
+    std::env::remove_var("SHADOW_EXTENSIONS_ENABLED");
+    let result = ui::run(url);
+    // Engines are stopped by ui::run's shutdown before it returns;
+    // wipe the whole throwaway profile now. A crash leaves it in
+    // tmpfs, which the session clears at logout.
+    let _ = std::fs::remove_dir_all(&dir);
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("shadowbrowser: {e}");
+            ExitCode::from(1)
+        }
     }
 }
 
@@ -657,8 +708,7 @@ fn cmd_download(args: &[String]) -> ExitCode {
             }
             "--max-connections" => {
                 i += 1;
-                options.max_connections =
-                    args.get(i).and_then(|v| v.parse().ok()).unwrap_or(8);
+                options.max_connections = args.get(i).and_then(|v| v.parse().ok()).unwrap_or(8);
             }
             "--sha256" => {
                 i += 1;
@@ -722,11 +772,18 @@ fn cmd_download(args: &[String]) -> ExitCode {
                 outcome.bytes,
                 outcome.segments,
                 outcome.connections_used,
-                if outcome.ranged { " (Range song song)" } else { " (1 luồng, server không hỗ trợ Range)" },
+                if outcome.ranged {
+                    " (Range song song)"
+                } else {
+                    " (1 luồng, server không hỗ trợ Range)"
+                },
                 started.elapsed().as_secs_f64()
             );
             if outcome.resumed_bytes > 0 {
-                println!("Resume: dùng lại {} byte đã verify từ lần tải dở", outcome.resumed_bytes);
+                println!(
+                    "Resume: dùng lại {} byte đã verify từ lần tải dở",
+                    outcome.resumed_bytes
+                );
             }
             if outcome.repaired_chunks > 0 {
                 println!("Đã tải lại {} đoạn hỏng", outcome.repaired_chunks);
