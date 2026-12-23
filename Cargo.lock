@@ -1713,7 +1713,7 @@ dependencies = [
 
 [[package]]
 name = "shadow-core"
-version = "0.4.20"
+version = "0.4.21"
 dependencies = [
  "aes",
  "aes-gcm",
@@ -1732,7 +1732,7 @@ dependencies = [
 
 [[package]]
 name = "shadowbrowser"
-version = "0.4.20"
+version = "0.4.21"
 dependencies = [
  "base64",
  "cairo-rs",

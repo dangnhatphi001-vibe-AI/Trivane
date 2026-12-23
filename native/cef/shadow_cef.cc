@@ -1200,6 +1200,17 @@ class ShadowBrowserProcessHandler : public CefBrowserProcessHandler {
                {"sandbox", g_sandbox_enabled.load()},
                {"frame_rate", FrameRate()}});
   }
+  // A second launch against the same CEF profile (user reopening
+  // Trivane while it runs) must not let Chromium's default
+  // singleton handling create its own top-level window — that is
+  // the stray "Chromium-browser" dock icon. The Rust shell owns
+  // windows; swallow the relaunch here.
+  bool OnAlreadyRunningAppRelaunch(
+      CefRefPtr<CefCommandLine> command_line,
+      const CefString& current_directory) override {
+    fprintf(stderr, "shadow-cef: relaunch swallowed (shell owns windows)\n");
+    return true;
+  }
   void OnScheduleMessagePumpWork(int64_t delay_ms) override {}
   IMPLEMENT_REFCOUNTING(ShadowBrowserProcessHandler);
 };
@@ -1253,6 +1264,13 @@ class ShadowApp : public CefApp {
     // Network: QUIC/HTTP3 on (Chromium QUIC congestion control is
     // BBR-based in the QUIC stack; TCP congestion control itself is
     // the kernel's — BBR/BBRv3 cannot be bundled by a browser).
+    // Pin Chromium's window identity to Trivane: any native window
+    // Chromium creates (extension pages, dialogs, relaunch) must
+    // carry WM_CLASS/app_id "shadowbrowser" so GNOME groups it
+    // under the Trivane dock icon instead of showing a separate
+    // "Chromium-browser" entry (PhiShadow report 23/12/2026).
+    command_line->AppendSwitchWithValue("class", "shadowbrowser");
+    command_line->AppendSwitchWithValue("name", "Trivane");
     command_line->AppendSwitch("enable-quic");
     command_line->AppendSwitch("disable-dev-shm-usage");
     command_line->AppendSwitch("disable-background-networking");

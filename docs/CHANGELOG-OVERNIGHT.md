@@ -1,3 +1,7 @@
+## v0.4.21 — 23/12/2026
+
+- **Hết icon "Chromium-browser" riêng trên dock**: ghim danh tính cửa sổ cả ba lớp — shell GTK đặt prgname/app_id `shadowbrowser` trước khi tạo cửa sổ, helper CEF truyền `--class=shadowbrowser --name=Trivane` cho Chromium và nuốt relaunch singleton (`OnAlreadyRunningAppRelaunch`) để Chromium không tự tạo cửa sổ top-level khi mở lại app, `scripts/install.sh` bổ sung `StartupWMClass=shadowbrowser` còn thiếu (bản .deb đã có). Mọi cửa sổ nhân/CEF giờ gom dưới một icon Trivane.
+
 ## v0.4.20 — 23/12/2026
 
 - **Ẩn danh thật**: Ctrl+Shift+N / menu ⋮ / `shadowbrowser --private [url]` mở tiến trình riêng, hồ sơ + cache tạm dưới `XDG_RUNTIME_DIR` (tmpfs, 0700) xoá sạch khi đóng; cả ba nhân Servo/WebKit/CEF dùng hồ sơ tạm, không ghi lịch sử/phiên, extension tắt, badge "🕶 Ẩn danh" + title "Trivane Ẩn danh". Chặn copy dữ liệu Servo legacy vào cửa sổ ẩn danh.

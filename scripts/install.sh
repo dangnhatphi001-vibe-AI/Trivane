@@ -663,6 +663,7 @@ Categories=Network;WebBrowser;
 MimeType=text/html;text/xml;application/xhtml+xml;x-scheme-handler/http;x-scheme-handler/https;
 Keywords=Trivane;browser;web;servo;webkit;chromium;
 StartupNotify=true
+StartupWMClass=shadowbrowser
 EOF
 }
 gen_icon() {

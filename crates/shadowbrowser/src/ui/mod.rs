@@ -182,6 +182,13 @@ fn animations_enabled() -> bool {
 /// Start the graphical browser. `initial_url` may be `shadow://home` (default)
 /// or any URL to open in the first tab.
 pub fn run(initial_url: Option<String>) -> Result<(), String> {
+    // Pin the shell identity before GTK creates any toplevel: Wayland
+    // app_id / X11 WM_CLASS must match shadowbrowser.desktop
+    // (StartupWMClass=shadowbrowser) so GNOME groups every Trivane
+    // window under the Trivane dock icon instead of spawning a
+    // separate generic/Chromium entry when an engine starts.
+    gtk::glib::set_prgname(Some("shadowbrowser"));
+    gtk::glib::set_application_name("Trivane");
     if gtk::init().is_err() {
         return Err(
             "không khởi tạo được GTK — cần môi trường đồ hoạ (DISPLAY hoặc WAYLAND_DISPLAY)"

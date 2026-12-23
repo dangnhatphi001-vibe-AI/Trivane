@@ -1685,6 +1685,10 @@ impl App {
             "Trivane"
         });
         window.set_default_size(1240, 830);
+        // Window identity comes from the prgname pinned in ui::run
+        // ("shadowbrowser" = Wayland app_id / X11 WM_CLASS instance,
+        // matching StartupWMClass in the .desktop file); gtk-rs no
+        // longer exposes gtk_window_set_wmclass.
         {
             // Closing the window must end the process: without this
             // the widget dies but gtk::main() runs on headless
