@@ -3,7 +3,7 @@ members = ["crates/shadow-core", "crates/shadowbrowser"]
 resolver = "2"
 
 [workspace.package]
-version = "0.4.21"
+version = "0.4.22"
 edition = "2021"
 license = "MIT"
 authors = ["Trivane contributors"]

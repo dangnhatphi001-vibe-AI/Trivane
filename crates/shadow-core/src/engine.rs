@@ -150,7 +150,10 @@ pub enum PageClass {
     Internal,
     Light,
     Heavy,
-    /// Heavy because extension support was requested.
+    /// Legacy (pre-0.4.22): enabling extensions used to force Chromium
+    /// for every page. The router no longer produces this class — pages
+    /// route by weight and extensions only run on Chromium pages — but
+    /// the variant stays so stored plans still deserialize.
     Extension,
     /// Unknown/normal site: WebKit first.
     Standard,
@@ -499,13 +502,6 @@ impl Router {
                 ),
                 false,
             )
-        } else if request.extensions_enabled {
-            (
-                PageClass::Extension,
-                vec![EngineKind::Chromium],
-                "đang bật extension Chrome nên bắt buộc Chromium".to_string(),
-                false,
-            )
         } else if is_heavy_host(host_ref) {
             (
                 PageClass::Heavy,
@@ -559,10 +555,11 @@ impl Router {
             )
         };
 
-        // Extensions only run on Chromium: an explicit Servo/WebKit pick
-        // cannot override that, otherwise the page silently loses its
-        // extensions. Explicit Chromium is already the only candidate.
-        if request.preference != EnginePreference::Auto && !request.extensions_enabled {
+        // An explicit pick always wins, even with extensions enabled:
+        // extensions only run on Chromium pages, so picking Servo/WebKit
+        // means this page runs without them — that is the user's call,
+        // and the reason string says so instead of silently overriding.
+        if request.preference != EnginePreference::Auto {
             if let Some(chosen) = request.preference.engine() {
                 let mut rest = base;
                 rest.retain(|e| *e != chosen);
@@ -582,8 +579,16 @@ impl Router {
                     } else {
                         format!(
                             "người dùng ép {} thủ công nên đi trước chính sách Auto \
-                             (dự phòng nếu lỗi)",
-                            chosen.short_name()
+                             (dự phòng nếu lỗi){}",
+                            chosen.short_name(),
+                            if request.extensions_enabled
+                                && chosen != EngineKind::Chromium
+                            {
+                                "; extension Chrome chỉ chạy trên Chromium \
+                                 nên trang này không có extension"
+                            } else {
+                                ""
+                            }
                         )
                     },
                     explicit: true,
@@ -875,24 +880,54 @@ mod tests {
     }
 
     #[test]
-    fn extensions_force_chromium_only() {
-        let p = plan_url(
+    fn extensions_do_not_force_chromium_on_auto() {
+        // Light page still tries Servo first, standard page WebKit first,
+        // heavy page Chromium first (where extensions actually run).
+        let light = plan_url(
             "https://example.com/",
             EnginePreference::Auto,
             true,
             None,
             0,
         );
-        assert_eq!(p.page_class, PageClass::Extension);
-        assert_eq!(p.candidates, vec![EngineKind::Chromium]);
+        assert_eq!(light.page_class, PageClass::Light);
+        assert_eq!(light.candidates[0], EngineKind::Servo);
+
+        let standard = plan_url(
+            "https://some-random-blog.dev/post",
+            EnginePreference::Auto,
+            true,
+            None,
+            0,
+        );
+        assert_eq!(standard.page_class, PageClass::Standard);
+        assert_eq!(standard.candidates[0], EngineKind::WebKit);
+
+        let heavy = plan_url(
+            "https://www.youtube.com/watch?v=abc",
+            EnginePreference::Auto,
+            true,
+            None,
+            0,
+        );
+        assert_eq!(heavy.page_class, PageClass::Heavy);
+        assert_eq!(heavy.candidates[0], EngineKind::Chromium);
     }
 
     #[test]
-    fn extensions_override_explicit_light_engine() {
-        for pref in [EnginePreference::Servo, EnginePreference::WebKit] {
+    fn extensions_do_not_override_explicit_light_engine() {
+        for (pref, engine) in [
+            (EnginePreference::Servo, EngineKind::Servo),
+            (EnginePreference::WebKit, EngineKind::WebKit),
+        ] {
             let p = plan_url("https://example.com/", pref, true, None, 0);
-            assert_eq!(p.candidates, vec![EngineKind::Chromium], "{pref:?}");
-            assert_eq!(p.page_class, PageClass::Extension);
+            assert!(p.explicit, "{pref:?}");
+            assert_eq!(p.candidates[0], engine, "{pref:?}");
+            assert!(
+                p.reason.contains("không có extension"),
+                "{pref:?}: {}",
+                p.reason
+            );
         }
     }
 

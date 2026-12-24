@@ -1,3 +1,7 @@
+## v0.4.22 — 24/12/2026
+
+- **Extension không còn ép Chromium cho mọi trang**: trước đây bật extension (Adblock Plus) là router bắt mọi trang đi Chromium và chuyển nhân thủ công cũng bị ghi đè — mất sạch ý nghĩa đa nhân. Nay trang route theo trọng lượng như thường (nhẹ Servo, thường WebKit, nặng/YouTube/mạng xã hội Chromium), extension chỉ chạy trên trang Chromium, chuyển nhân thủ công luôn thắng và lý do route ghi rõ trang không có extension khi ép nhân nhẹ. Đánh đổi: trang WebKit/Servo không được Adblock Plus chặn quảng cáo.
+
 ## v0.4.21 — 23/12/2026
 
 - **Hết icon "Chromium-browser" riêng trên dock**: ghim danh tính cửa sổ cả ba lớp — shell GTK đặt prgname/app_id `shadowbrowser` trước khi tạo cửa sổ, helper CEF truyền `--class=shadowbrowser --name=Trivane` cho Chromium và nuốt relaunch singleton (`OnAlreadyRunningAppRelaunch`) để Chromium không tự tạo cửa sổ top-level khi mở lại app, `scripts/install.sh` bổ sung `StartupWMClass=shadowbrowser` còn thiếu (bản .deb đã có). Mọi cửa sổ nhân/CEF giờ gom dưới một icon Trivane.

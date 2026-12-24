@@ -1883,7 +1883,7 @@ pub fn show_settings(weak: &Weak<RefCell<App>>, parent: &gtk::Window, settings: 
     ext_switch.style_context().add_class("sbset-switch");
     let (row, hay) = setting_row(
         "Bật extension Chromium",
-        "Khi bật, trang web dùng Chromium để chạy Chrome extension.",
+        "Extension chỉ chạy trên trang dùng Chromium (trang nặng/YouTube/mạng xã hội). Trang thường vẫn đi WebKit/Servo cho nhẹ và không có extension; chuyển nhân thủ công luôn được.",
         &ext_switch,
     );
     g.add(row, &hay, "extension tien ich chromium cef bat tat");

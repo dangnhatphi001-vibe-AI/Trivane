@@ -2295,8 +2295,8 @@ impl App {
         }
         // Inside a split only WebKitGTK may render (Servo/CEF viewport
         // sizing assumes the full content area). If WebKit is not even
-        // a candidate (extensions force CEF, WebKit unavailable), the
-        // split dissolves and the page loads full-width as usual.
+        // a candidate (unavailable), the split dissolves and the page
+        // loads full-width as usual.
         let mut plan_reason = plan.reason.clone();
         if self
             .visible_split()

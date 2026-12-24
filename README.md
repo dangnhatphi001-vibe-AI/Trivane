@@ -8,7 +8,7 @@ vẫn chạy được — thay vì bắt mọi tab gánh một nhân Chromium n�
 
 > Đổi tên hiển thị từ ShadowBrowser (tên cũ) sang **Trivane** ngày 23/12/2026. Tên gói/binary/profile nội bộ vẫn là `shadowbrowser` để giữ nguyên dữ liệu và đăng nhập cũ.
 
-> **Trạng thái: alpha (0.4.21), đang phát triển tích cực.**
+> **Trạng thái: alpha (0.4.22), đang phát triển tích cực.**
 > Chưa có bản tải về chính thức. Dùng hằng
 > ngày được ở mức thử nghiệm, nhưng hãy kỳ vọng lỗi và thay đổi phá vỡ
 > tương thích giữa các bản.

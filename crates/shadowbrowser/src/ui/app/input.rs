@@ -408,12 +408,7 @@ impl App {
         ));
         let offer = match (host, next) {
             (Some(host), Some(engine))
-                if !rule_already_set
-                    && self.tabs.active_id() == Some(tab_id)
-                    // Extensions force Chromium in `plan_url`; a rule
-                    // preferring another engine could never apply.
-                    && !(self.settings.extensions_enabled
-                        && engine != EngineKind::Chromium) =>
+                if !rule_already_set && self.tabs.active_id() == Some(tab_id) =>
             {
                 Some((tab_id, host, engine))
             }
